@@ -1,15 +1,26 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  BookOpen,
+  Check,
   CheckCircle2,
   Clock,
+  GraduationCap,
+  Loader2,
   MessageSquare,
   RefreshCw,
   Send,
   ShieldCheck,
+  Sparkles,
   Users,
+  X,
 } from 'lucide-react';
-import { ALL_INTEREST_TAGS, CHALLENGE_PROMPTS } from '../../data/mockData';
+import {
+  ALL_INTEREST_TAGS,
+  CHALLENGE_PROMPTS,
+  HUST_COURSES,
+  HUST_SCHOOLS,
+} from '../../data/mockData';
 import {
   ChallengeMessage,
   ConsentChoice,
@@ -23,21 +34,30 @@ import {
 import { SafeImage } from './SafeImage';
 
 interface ChallengeSetupScreenProps {
-  partner: StudentProfile;
+  myCourses: string[];
   quickTags: string[];
+  preferredFaculty: string;
+  preferredCourse: string;
   onToggleQuickTag: (tag: string) => void;
-  onStartChallenge: () => void;
+  onChangePreferredFaculty: (faculty: string) => void;
+  onChangePreferredCourse: (course: string) => void;
+  onStartMatching: () => void;
   onLater: () => void;
 }
 
 export const ChallengeSetupScreen: React.FC<ChallengeSetupScreenProps> = ({
-  partner,
+  myCourses,
   quickTags,
+  preferredFaculty,
+  preferredCourse,
   onToggleQuickTag,
-  onStartChallenge,
+  onChangePreferredFaculty,
+  onChangePreferredCourse,
+  onStartMatching,
   onLater,
 }) => {
-  const [partnerAgreed, setPartnerAgreed] = useState(true);
+  const courseOptions = Array.from(new Set([...myCourses, ...HUST_COURSES]));
+  const canStart = quickTags.length >= 1 && quickTags.length <= 3;
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-5">
@@ -50,116 +70,132 @@ export const ChallengeSetupScreen: React.FC<ChallengeSetupScreenProps> = ({
           <ArrowLeft className="w-4 h-4" />
           <span>Quay lại</span>
         </button>
-        <h1 className="font-display text-lg sm:text-xl font-bold text-[#20243A]">
-          Chuẩn bị thử thách 3 phút
+        <span className="font-mono text-xs font-bold text-[#6C63FF] bg-[#6C63FF]/10 px-3 py-1.5 rounded-xl flex items-center gap-1.5">
+          <Clock className="w-3.5 h-3.5" />
+          03:00
+        </span>
+      </div>
+
+      {/* Screen Title (Task 6) */}
+      <div>
+        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#20243A]">
+          Chọn chủ đề trước khi kết nối
         </h1>
-        <div className="w-20" />
-      </div>
-
-      {/* Partner Preview */}
-      <div className="bg-white rounded-3xl border border-[#E8EAF1] p-5 shadow-xs flex items-center gap-4">
-        <SafeImage
-          src={partner.avatar}
-          alt={partner.name}
-          className="w-16 h-16 rounded-2xl object-cover shrink-0 border border-[#E8EAF1]"
-          fallbackLabel={partner.name}
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-base font-bold text-[#20243A] truncate">
-              {partner.name}
-            </h2>
-            <span className="text-xs font-semibold text-[#6C63FF] shrink-0">
-              Sinh viên HUST mô phỏng
-            </span>
-          </div>
-          <p className="text-xs text-[#747B91] mt-0.5 truncate">
-            {partner.year} · {partner.faculty}
-          </p>
-          <p className="text-xs text-[#23B88A] font-medium mt-1">
-            {partnerAgreed
-              ? `${partner.name} đã sẵn sàng tham gia cùng bạn`
-              : `Đang chờ ${partner.name} xác nhận tham gia...`}
-          </p>
-        </div>
-      </div>
-
-      {/* Challenge Info Box */}
-      <div className="bg-white rounded-3xl border border-[#E8EAF1] p-5 space-y-3.5 shadow-xs">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-[#6C63FF]">
-            Thử thách mở lời tự nhiên · Solution 1
-          </span>
-          <span className="font-mono text-sm font-bold text-[#20243A] tabular-nums flex items-center gap-1">
-            <Clock className="w-4 h-4 text-[#6C63FF]" />
-            03:00
-          </span>
-        </div>
-
-        <p className="text-sm text-[#20243A] leading-relaxed">
-          Hai bạn sẽ cùng trả lời một câu hỏi ngắn hoặc tìm điểm chung dựa trên các chủ đề đã chọn. Nhiệm vụ chung giúp bạn mở lời thoải mái mà không lo bị từ chối.
+        <p className="mt-1 text-sm text-[#747B91]">
+          Chọn tối đa 3 thẻ sở thích và Khoa/Viện hoặc Môn học để ghép đôi bạn HUST phù hợp cho thử thách 3 phút.
         </p>
-
-        <div className="rounded-2xl bg-[#23B88A]/10 px-4 py-3 flex items-center gap-2.5">
-          <ShieldCheck className="w-5 h-5 text-[#168A65] shrink-0" />
-          <p className="text-xs font-medium text-[#168A65] leading-snug">
-            Không có đáp án đúng sai. Bạn có thể đổi câu hỏi hoặc dừng bất cứ lúc nào mà không cần giải thích.
-          </p>
-        </div>
       </div>
 
-      {/* Quick Interest Tags (>= 3 allowed, no upper cap) */}
+      {/* Interest Tags (Max 3 tags - Task 6) */}
       <div className="bg-white rounded-3xl border border-[#E8EAF1] p-5 space-y-3 shadow-xs">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-[#20243A]">
-            Chủ đề quan tâm cho thử thách (tối thiểu 3, có thể chọn nhiều hơn)
-          </h3>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-[#20243A]">
+            Từ khóa sở thích (tối đa 3 thẻ)
+          </h2>
           <span
             data-testid="challenge-tag-counter"
             className={`text-xs font-semibold tabular-nums ${
-              quickTags.length >= 3 ? 'text-[#168A65]' : 'text-[#6C63FF]'
+              quickTags.length === 3 ? 'text-[#168A65]' : 'text-[#6C63FF]'
             }`}
           >
-            Đã chọn {quickTags.length}
+            Đã chọn {quickTags.length}/3 thẻ
           </span>
         </div>
         <p className="text-xs text-[#747B91]">
-          Hệ thống gợi ý câu hỏi xoay quanh các sở thích bạn chọn. Không giới hạn số lượng tối đa.
+          Chọn từ 1 đến 3 chủ đề bạn muốn trò chuyện. Nhấn lại vào thẻ đã chọn để bỏ chọn.
         </p>
         <div className="flex flex-wrap gap-2">
           {ALL_INTEREST_TAGS.map((tag) => {
             const selected = quickTags.includes(tag);
+            const limitReached = !selected && quickTags.length >= 3;
             return (
               <button
                 key={tag}
                 type="button"
                 onClick={() => onToggleQuickTag(tag)}
                 aria-pressed={selected}
-                className={`min-h-[40px] px-3.5 rounded-xl text-xs font-medium border transition-colors ${
+                className={`min-h-[40px] px-3.5 rounded-xl text-xs font-medium border transition-colors flex items-center gap-1.5 ${
                   selected
                     ? 'bg-[#6C63FF] text-white border-[#6C63FF]'
-                    : 'bg-[#F8F9FC] text-[#20243A] border-[#E8EAF1] hover:border-[#6C63FF]/40'
+                    : limitReached
+                      ? 'bg-[#F8F9FC] text-[#747B91]/60 border-[#E8EAF1]'
+                      : 'bg-[#F8F9FC] text-[#20243A] border-[#E8EAF1] hover:border-[#6C63FF]/40'
                 }`}
               >
-                {tag}
+                {selected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                <span>{tag}</span>
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Simulated mutual consent toggle */}
-      <div className="rounded-2xl bg-[#EEF0F7] px-4 py-3 flex items-center justify-between gap-2">
-        <span className="text-xs text-[#747B91]">
-          Mô phỏng trạng thái sinh viên HUST đối phương:
-        </span>
-        <button
-          type="button"
-          onClick={() => setPartnerAgreed((v) => !v)}
-          className="min-h-[38px] px-3.5 rounded-xl bg-white border border-[#E8EAF1] text-xs font-semibold text-[#20243A]"
-        >
-          {partnerAgreed ? 'Đã đồng ý' : 'Chưa đồng ý'}
-        </button>
+      {/* Classmate Filter: Faculty or Course (Task 6) */}
+      <div className="bg-white rounded-3xl border border-[#E8EAF1] p-5 space-y-4 shadow-xs">
+        <div>
+          <h2 className="text-sm font-semibold text-[#20243A]">
+            Tìm bạn cùng lớp theo Khoa/Viện hoặc Môn học
+          </h2>
+          <p className="text-xs text-[#747B91] mt-0.5">
+            Tùy chọn lọc ưu tiên sinh viên HUST cùng đơn vị đào tạo hoặc đang học chung môn.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label
+              htmlFor="match-faculty-select"
+              className="flex items-center gap-1.5 text-xs font-semibold text-[#747B91] mb-1.5"
+            >
+              <GraduationCap className="w-3.5 h-3.5 text-[#6C63FF]" />
+              <span>Khoa / Viện muốn tìm</span>
+            </label>
+            <select
+              id="match-faculty-select"
+              value={preferredFaculty}
+              onChange={(e) => onChangePreferredFaculty(e.target.value)}
+              className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F8F9FC] border border-[#E8EAF1] text-sm font-medium text-[#20243A] focus:outline-none focus:border-[#6C63FF]"
+            >
+              <option value="Tất cả HUST">Tất cả Khoa/Viện HUST</option>
+              {HUST_SCHOOLS.map((school) => (
+                <option key={school} value={school}>
+                  {school}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="match-course-select"
+              className="flex items-center gap-1.5 text-xs font-semibold text-[#747B91] mb-1.5"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-[#23B88A]" />
+              <span>Môn học muốn tìm bạn cùng lớp</span>
+            </label>
+            <select
+              id="match-course-select"
+              value={preferredCourse}
+              onChange={(e) => onChangePreferredCourse(e.target.value)}
+              className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F8F9FC] border border-[#E8EAF1] text-sm font-medium text-[#20243A] focus:outline-none focus:border-[#6C63FF]"
+            >
+              <option value="">Tất cả môn học</option>
+              {courseOptions.map((course) => (
+                <option key={course} value={course}>
+                  {course}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Info Banner */}
+      <div className="rounded-2xl bg-[#23B88A]/10 px-4 py-3 flex items-center gap-2.5">
+        <ShieldCheck className="w-5 h-5 text-[#168A65] shrink-0" />
+        <p className="text-xs font-medium text-[#168A65] leading-snug">
+          Trò chuyện ẩn áp lực trong 3 phút. Bạn có thể hủy tìm kiếm hoặc dừng bất cứ lúc nào.
+        </p>
       </div>
 
       <div className="grid grid-cols-3 gap-3">
@@ -172,16 +208,229 @@ export const ChallengeSetupScreen: React.FC<ChallengeSetupScreenProps> = ({
         </button>
         <button
           type="button"
-          onClick={onStartChallenge}
-          disabled={!partnerAgreed || quickTags.length < 3}
-          className="col-span-2 min-h-[48px] rounded-2xl bg-[#6C63FF] text-white text-sm font-semibold hover:bg-[#5B52EE] disabled:bg-[#E8EAF1] disabled:text-[#747B91]"
+          onClick={onStartMatching}
+          disabled={!canStart}
+          className="col-span-2 min-h-[48px] px-4 rounded-2xl bg-[#6C63FF] text-white text-sm font-semibold hover:bg-[#5B52EE] disabled:bg-[#E8EAF1] disabled:text-[#747B91] flex items-center justify-center gap-2"
         >
-          {!partnerAgreed
-            ? 'Chờ đối phương đồng ý'
-            : quickTags.length < 3
-              ? 'Chọn ít nhất 3 chủ đề để bắt đầu'
-              : 'Bắt đầu thử thách'}
+          <Sparkles className="w-4 h-4 shrink-0" />
+          <span>
+            {canStart
+              ? 'Tìm bạn trò chuyện 3 phút'
+              : 'Chọn ít nhất 1 thẻ sở thích'}
+          </span>
         </button>
+      </div>
+    </div>
+  );
+};
+
+interface ChallengeMatchingScreenProps {
+  partner: StudentProfile;
+  selectedTags: string[];
+  myInterests: string[];
+  preferredFaculty: string;
+  preferredCourse: string;
+  onCancel: () => void;
+  onEnterChatRoom: () => void;
+}
+
+export const ChallengeMatchingScreen: React.FC<ChallengeMatchingScreenProps> = ({
+  partner,
+  selectedTags,
+  myInterests,
+  preferredFaculty,
+  preferredCourse,
+  onCancel,
+  onEnterChatRoom,
+}) => {
+  const [phase, setPhase] = useState<'searching' | 'matched'>('searching');
+  const [countdown, setCountdown] = useState(3);
+
+  // Phase 1: Simulate searching for a HUST classmate (~1.5s)
+  useEffect(() => {
+    const searchTimer = window.setTimeout(() => {
+      setPhase('matched');
+      setCountdown(3);
+    }, 1500);
+    return () => window.clearTimeout(searchTimer);
+  }, []);
+
+  // Phase 2: Auto-redirect into the 3-minute chat room after 3 seconds
+  useEffect(() => {
+    if (phase !== 'matched') return;
+    if (countdown <= 0) {
+      onEnterChatRoom();
+      return;
+    }
+    const tickTimer = window.setTimeout(() => {
+      setCountdown((prev) => prev - 1);
+    }, 1000);
+    return () => window.clearTimeout(tickTimer);
+  }, [phase, countdown, onEnterChatRoom]);
+
+  const sharedByQuickTags = getSharedInterests(selectedTags, partner.interests);
+  const sharedInterests =
+    sharedByQuickTags.length > 0
+      ? sharedByQuickTags
+      : getSharedInterests(myInterests, partner.interests);
+
+  if (phase === 'searching') {
+    return (
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-10">
+        <div className="bg-white rounded-3xl border border-[#E8EAF1] p-8 text-center shadow-xs space-y-6">
+          <div className="relative w-20 h-20 mx-auto flex items-center justify-center">
+            <span className="absolute inset-0 rounded-full bg-[#6C63FF]/15 animate-ping" />
+            <div className="relative w-16 h-16 rounded-full bg-[#6C63FF]/12 text-[#6C63FF] flex items-center justify-center">
+              <Loader2 className="w-8 h-8 animate-spin" />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <h1 className="font-display text-xl sm:text-2xl font-bold text-[#20243A]">
+              Đang tìm bạn trò chuyện...
+            </h1>
+            <p className="text-sm text-[#747B91]">
+              Hệ thống đang kết nối bạn với sinh viên HUST phù hợp theo chủ đề và thông tin học tập.
+            </p>
+          </div>
+
+          <div className="rounded-2xl bg-[#F8F9FC] border border-[#E8EAF1] p-4 text-left space-y-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-semibold text-[#747B91] mr-1">
+                Chủ đề:
+              </span>
+              {selectedTags.map((tag) => (
+                <span
+                  key={tag}
+                  className="px-2.5 py-1 rounded-lg bg-[#6C63FF]/10 text-[#6C63FF] text-xs font-semibold"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+            <p className="text-xs text-[#747B91]">
+              Khoa/Viện ưu tiên:{' '}
+              <strong className="text-[#20243A]">
+                {preferredFaculty === 'Tất cả HUST'
+                  ? 'Tất cả Khoa/Viện HUST'
+                  : preferredFaculty}
+              </strong>
+            </p>
+            {preferredCourse && (
+              <p className="text-xs text-[#747B91]">
+                Môn học: <strong className="text-[#20243A]">{preferredCourse}</strong>
+              </p>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onCancel}
+            className="min-h-[48px] px-6 rounded-2xl bg-white border border-[#E8EAF1] text-sm font-semibold text-[#D93855] hover:bg-[#FF6B81]/8 hover:border-[#FF6B81]/40 inline-flex items-center justify-center gap-2 transition-colors"
+          >
+            <X className="w-4 h-4" />
+            <span>Hủy</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8 space-y-5">
+      <div className="bg-white rounded-3xl border border-[#E8EAF1] p-6 sm:p-7 shadow-xs space-y-5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#23B88A]/12 text-[#168A65] text-xs font-semibold">
+            <CheckCircle2 className="w-4 h-4" />
+            <span>Ghép đôi thành công!</span>
+          </div>
+          <span
+            data-testid="matching-redirect-countdown"
+            className="text-xs font-semibold text-[#6C63FF] tabular-nums"
+          >
+            Tự động chuyển vào phòng trò chuyện sau {countdown} giây...
+          </span>
+        </div>
+
+        {/* Matched Partner Summary Card (Task 11) */}
+        <div className="rounded-3xl bg-[#F8F9FC] border border-[#E8EAF1] p-5 space-y-4">
+          <div className="flex items-center gap-4">
+            <SafeImage
+              src={partner.avatar}
+              alt={partner.name}
+              className="w-16 h-16 rounded-2xl object-cover border border-[#E8EAF1] shrink-0"
+              fallbackLabel={partner.name}
+            />
+            <div className="min-w-0 flex-1">
+              <h1 className="font-display text-xl font-bold text-[#20243A] truncate">
+                {partner.name}
+              </h1>
+              <p className="text-xs font-medium text-[#747B91] mt-0.5">
+                Khóa: <strong className="text-[#20243A]">{partner.year}</strong>
+              </p>
+              <p className="text-xs text-[#747B91] mt-0.5 truncate">
+                Khoa/Viện:{' '}
+                <strong className="text-[#20243A]">{partner.faculty}</strong>
+              </p>
+            </div>
+          </div>
+
+          <div className="border-t border-[#E8EAF1] pt-3.5">
+            <p className="text-xs font-semibold text-[#747B91] mb-2">
+              Môn học đang học
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {partner.courses.map((course) => (
+                <span
+                  key={course}
+                  className="px-2.5 py-1 rounded-lg bg-[#23B88A]/10 text-[#168A65] text-xs font-semibold"
+                >
+                  {course}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className="border-t border-[#E8EAF1] pt-3.5">
+            <p className="text-xs font-semibold text-[#747B91] mb-2">
+              Sở thích chung ({sharedInterests.length})
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {sharedInterests.length > 0 ? (
+                sharedInterests.map((tag) => (
+                  <span
+                    key={tag}
+                    className="px-2.5 py-1 rounded-lg bg-[#6C63FF]/12 text-[#6C63FF] text-xs font-semibold"
+                  >
+                    {tag}
+                  </span>
+                ))
+              ) : (
+                <span className="text-xs text-[#747B91]">
+                  Cùng cộng đồng sinh viên HUST sẵn sàng làm quen
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 pt-1">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="min-h-[44px] px-4 rounded-xl bg-white border border-[#E8EAF1] text-xs font-semibold text-[#747B91] hover:text-[#20243A]"
+          >
+            Hủy
+          </button>
+          <button
+            type="button"
+            onClick={onEnterChatRoom}
+            className="min-h-[46px] px-5 rounded-2xl bg-[#6C63FF] text-white text-sm font-semibold hover:bg-[#5B52EE] flex items-center gap-2"
+          >
+            <MessageSquare className="w-4 h-4" />
+            <span>Vào phòng trò chuyện ngay ({countdown}s)</span>
+          </button>
+        </div>
       </div>
     </div>
   );

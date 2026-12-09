@@ -4,10 +4,12 @@ import {
   evaluateMutualConnection,
   filterFeedPosts,
   filterProfilesBySchool,
+  findBestChallengePartner,
   formatCountdown,
   getSharedInterests,
   hasMinimumInterests,
   isValidHustEmail,
+  parseCourseList,
   toggleInterestSelection,
   toggleLightReaction,
 } from './unionLogic';
@@ -73,6 +75,7 @@ test('filterProfilesBySchool filters HUST students by school/faculty', () => {
       year: 'K68',
       university: 'Đại học Bách khoa Hà Nội (HUST)',
       faculty: 'Trường Công nghệ Thông tin & Truyền thông (SoICT)',
+      courses: ['IT4409 - Công nghệ Web'],
       avatar: '',
       bio: '',
       interests: ['Xem phim', 'Âm nhạc', 'Lập trình'],
@@ -86,6 +89,7 @@ test('filterProfilesBySchool filters HUST students by school/faculty', () => {
       year: 'K69',
       university: 'Đại học Bách khoa Hà Nội (HUST)',
       faculty: 'Trường Cơ khí (SME)',
+      courses: ['ME2011 - Cơ kỹ thuật'],
       avatar: '',
       bio: '',
       interests: ['Cầu lông', 'Bóng đá', 'Du lịch'],
@@ -167,4 +171,69 @@ test('filterFeedPosts filters by tag and search query', () => {
   assert.equal(filterFeedPosts(posts, '', 'Cầu lông').length, 1);
   assert.equal(filterFeedPosts(posts, 'phim', 'Tất cả').length, 1);
   assert.equal(filterFeedPosts(posts, 'lập trình', 'Tất cả').length, 0);
+});
+
+test('toggleInterestSelection caps selection at maxAllowed=3 when specified', () => {
+  let tags: string[] = [];
+  tags = toggleInterestSelection(tags, 'Xem phim', 3);
+  tags = toggleInterestSelection(tags, 'Âm nhạc', 3);
+  tags = toggleInterestSelection(tags, 'Cầu lông', 3);
+  tags = toggleInterestSelection(tags, 'Game', 3);
+  assert.deepEqual(tags, ['Xem phim', 'Âm nhạc', 'Cầu lông']);
+});
+
+test('parseCourseList splits, trims, and deduplicates courses', () => {
+  assert.deepEqual(
+    parseCourseList('IT4409 - Công nghệ Web, ITSS2, IT4409 - Công nghệ Web, '),
+    ['IT4409 - Công nghệ Web', 'ITSS2']
+  );
+});
+
+test('findBestChallengePartner prioritizes matching faculty, course, and tags', () => {
+  const profiles: StudentProfile[] = [
+    {
+      id: 'quang-huy',
+      name: 'Quang Huy',
+      hustEmail: 'huy@sis.hust.edu.vn',
+      year: 'K68',
+      university: 'HUST',
+      faculty: 'Trường Công nghệ Thông tin & Truyền thông (SoICT)',
+      courses: ['IT4409 - Công nghệ Web'],
+      avatar: '',
+      bio: '',
+      interests: ['Lập trình', 'Cà phê'],
+      purposes: [],
+      matchReason: '',
+    },
+    {
+      id: 'duc-minh',
+      name: 'Đức Minh',
+      hustEmail: 'minh@sis.hust.edu.vn',
+      year: 'K69',
+      university: 'HUST',
+      faculty: 'Trường Cơ khí (SME)',
+      courses: ['ME2011 - Cơ kỹ thuật'],
+      avatar: '',
+      bio: '',
+      interests: ['Cầu lông', 'Bóng đá'],
+      purposes: [],
+      matchReason: '',
+    },
+  ];
+
+  const matchByCourse = findBestChallengePartner(
+    profiles,
+    ['Cầu lông'],
+    'Tất cả HUST',
+    'IT4409 - Công nghệ Web'
+  );
+  assert.equal(matchByCourse?.id, 'quang-huy');
+
+  const matchByTagAndFaculty = findBestChallengePartner(
+    profiles,
+    ['Cầu lông'],
+    'Trường Cơ khí (SME)',
+    ''
+  );
+  assert.equal(matchByTagAndFaculty?.id, 'duc-minh');
 });

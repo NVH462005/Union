@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Clock } from 'lucide-react';
 import { BottomNav } from './components/mobile/BottomNav';
 import {
   ChallengeActiveScreen,
+  ChallengeMatchingScreen,
   ChallengeResultScreen,
   ChallengeSetupScreen,
 } from './components/mobile/ChallengeScreens';
@@ -41,9 +42,15 @@ import {
 } from './types/union';
 import {
   filterProfilesBySchool,
+  findBestChallengePartner,
   toggleInterestSelection,
   toggleLightReaction,
 } from './utils/unionLogic';
+import {
+  fetchProfileApi,
+  loginHustApi,
+  updateProfileApi,
+} from './utils/profileClient';
 
 function getInitialScreen(): ScreenId {
   if (typeof window !== 'undefined') {
@@ -61,16 +68,23 @@ export default function App() {
 
   // HUST Student Profile & Onboarding
   const [myProfile, setMyProfile] = useState<StudentProfile>(INITIAL_ME);
-  const [onboardingInterests, setOnboardingInterests] = useState<string[]>([
-    'Xem phim',
-    'Âm nhạc',
-  ]);
-  const [onboardingFaculty, setOnboardingFaculty] = useState<string>(
-    INITIAL_ME.faculty
-  );
-  const [onboardingEmail, setOnboardingEmail] = useState<string>(
-    INITIAL_ME.hustEmail
-  );
+  const [isProfileLoading, setIsProfileLoading] = useState<boolean>(false);
+
+  useEffect(() => {
+    let active = true;
+    setIsProfileLoading(true);
+    fetchProfileApi().then((serverProfile) => {
+      if (!active) return;
+      if (serverProfile) {
+        setMyProfile(serverProfile);
+        setChallengeQuickTags(serverProfile.interests.slice(0, 3));
+      }
+      setIsProfileLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Discover & Filtering
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
@@ -91,8 +105,12 @@ export default function App() {
   const [challengePartnerId, setChallengePartnerId] =
     useState<string>('quang-huy');
   const [challengeQuickTags, setChallengeQuickTags] = useState<string[]>(
-    INITIAL_ME.interests
+    INITIAL_ME.interests.slice(0, 3)
   );
+  const [challengeFacultyFilter, setChallengeFacultyFilter] =
+    useState<string>('Tất cả HUST');
+  const [challengeCourseFilter, setChallengeCourseFilter] =
+    useState<string>('');
   const [discussedTopics, setDiscussedTopics] = useState<string[]>([
     'Điểm chung',
   ]);
@@ -143,15 +161,39 @@ export default function App() {
     if (tab === 'profile') setCurrentScreen('screen02');
   };
 
-  const ensureChatThreadForUser = (userId: string) => {
+  const ensureChatThreadForUser = (
+    userId: string,
+    context?: {
+      matchedViaChallenge?: boolean;
+      sharedTopics?: string[];
+      matchedCourse?: string;
+    }
+  ) => {
     setChatThreads((prev) => {
-      if (prev.some((t) => t.userId === userId)) return prev;
+      const existing = prev.find((t) => t.userId === userId);
+      if (existing) {
+        if (!context?.matchedViaChallenge) return prev;
+        return prev.map((t) =>
+          t.userId === userId
+            ? {
+                ...t,
+                matchedViaChallenge: true,
+                sharedTopics: context.sharedTopics ?? t.sharedTopics,
+                matchedCourse: context.matchedCourse ?? t.matchedCourse,
+              }
+            : t
+        );
+      }
       const person = profilesById[userId];
-      const sharedTopic = person?.interests[0] || 'sở thích chung';
+      const sharedTopic =
+        context?.sharedTopics?.[0] || person?.interests[0] || 'sở thích chung';
       return [
         {
           userId,
           icebreaker: `Bạn có muốn tiếp tục nói về chủ đề ${sharedTopic} lúc nãy không?`,
+          matchedViaChallenge: context?.matchedViaChallenge,
+          sharedTopics: context?.sharedTopics,
+          matchedCourse: context?.matchedCourse || person?.courses[0],
           messages: [],
         },
         ...prev,
@@ -159,12 +201,19 @@ export default function App() {
     });
   };
 
-  const handleMutualConnectUser = (userId: string) => {
+  const handleMutualConnectUser = (
+    userId: string,
+    context?: {
+      matchedViaChallenge?: boolean;
+      sharedTopics?: string[];
+      matchedCourse?: string;
+    }
+  ) => {
     setConnectedUserIds((prev) =>
       prev.includes(userId) ? prev : [...prev, userId]
     );
     setInvitedUserIds((prev) => prev.filter((id) => id !== userId));
-    ensureChatThreadForUser(userId);
+    ensureChatThreadForUser(userId, context);
   };
 
   const handleQuickStartChallenge = () => {
@@ -173,7 +222,7 @@ export default function App() {
       availableDiscoverProfiles[0] ||
       DISCOVER_PROFILES[0];
     setChallengePartnerId(candidate.id);
-    setChallengeQuickTags(myProfile.interests);
+    setChallengeQuickTags(myProfile.interests.slice(0, 3));
     setReturnScreen(currentScreen === 'screen01' ? 'screen04' : currentScreen);
     setIsOneTapSheetOpen(false);
     setCurrentScreen('screen06');
@@ -203,23 +252,30 @@ export default function App() {
       case 'screen01':
         return (
           <WelcomeScreen
-            selectedInterests={onboardingInterests}
-            selectedFaculty={onboardingFaculty}
-            hustEmail={onboardingEmail}
-            onChangeHustEmail={setOnboardingEmail}
-            onSelectFaculty={setOnboardingFaculty}
-            onToggleInterest={(tag) =>
-              setOnboardingInterests((prev) => toggleInterestSelection(prev, tag))
-            }
-            onContinue={() => {
-              setMyProfile((prev) => ({
-                ...prev,
-                hustEmail: onboardingEmail.trim(),
-                faculty: onboardingFaculty,
-                interests: onboardingInterests,
-              }));
-              setChallengeQuickTags(onboardingInterests);
+            initialProfile={myProfile}
+            onLoginSuccess={async (email, password) => {
+              const res = await loginHustApi(email, password);
+              if (!res.ok) {
+                return res.error || 'Đăng nhập thất bại.';
+              }
+              if (res.profile) {
+                setMyProfile(res.profile);
+                setChallengeQuickTags(res.profile.interests.slice(0, 3));
+              } else {
+                setMyProfile((prev) => ({ ...prev, hustEmail: email }));
+              }
               setCurrentScreen('screen04');
+              return null;
+            }}
+            onSaveProfile={async (updated) => {
+              const res = await updateProfileApi(updated);
+              if (res.error) {
+                return res.error;
+              }
+              setMyProfile(res.profile);
+              setChallengeQuickTags(res.profile.interests.slice(0, 3));
+              setCurrentScreen('screen04');
+              return null;
             }}
           />
         );
@@ -228,9 +284,15 @@ export default function App() {
         return (
           <MyProfileScreen
             profile={myProfile}
-            onUpdateProfile={(updated) => {
-              setMyProfile(updated);
-              setChallengeQuickTags(updated.interests);
+            isLoading={isProfileLoading}
+            onUpdateProfile={async (updated) => {
+              const res = await updateProfileApi(updated);
+              if (res.error) {
+                return res.error;
+              }
+              setMyProfile(res.profile);
+              setChallengeQuickTags(res.profile.interests.slice(0, 3));
+              return null;
             }}
           />
         );
@@ -331,7 +393,7 @@ export default function App() {
             }}
             onStartChallenge={(profile) => {
               setChallengePartnerId(profile.id);
-              setChallengeQuickTags(myProfile.interests);
+              setChallengeQuickTags(myProfile.interests.slice(0, 3));
               setReturnScreen('screen04');
               setCurrentScreen('screen06');
             }}
@@ -364,7 +426,7 @@ export default function App() {
             }}
             onStartChallenge={() => {
               setChallengePartnerId(activeOtherProfile.id);
-              setChallengeQuickTags(myProfile.interests);
+              setChallengeQuickTags(myProfile.interests.slice(0, 3));
               setReturnScreen('screen05');
               setCurrentScreen('screen06');
             }}
@@ -379,13 +441,46 @@ export default function App() {
       case 'screen06':
         return (
           <ChallengeSetupScreen
-            partner={challengePartner}
+            myCourses={myProfile.courses}
             quickTags={challengeQuickTags}
+            preferredFaculty={challengeFacultyFilter}
+            preferredCourse={challengeCourseFilter}
             onToggleQuickTag={(tag) =>
-              setChallengeQuickTags((prev) => toggleInterestSelection(prev, tag))
+              setChallengeQuickTags((prev) =>
+                toggleInterestSelection(prev, tag, 3)
+              )
             }
-            onStartChallenge={() => setCurrentScreen('screen07')}
+            onChangePreferredFaculty={setChallengeFacultyFilter}
+            onChangePreferredCourse={setChallengeCourseFilter}
+            onStartMatching={() => {
+              const pool = DISCOVER_PROFILES.filter(
+                (p) => !blockedIds.includes(p.id)
+              );
+              const matched = findBestChallengePartner(
+                pool.length > 0 ? pool : DISCOVER_PROFILES,
+                challengeQuickTags,
+                challengeFacultyFilter,
+                challengeCourseFilter
+              );
+              if (matched) {
+                setChallengePartnerId(matched.id);
+              }
+              setCurrentScreen('screen06_matching');
+            }}
             onLater={() => setCurrentScreen(returnScreen)}
+          />
+        );
+
+      case 'screen06_matching':
+        return (
+          <ChallengeMatchingScreen
+            partner={challengePartner}
+            selectedTags={challengeQuickTags}
+            myInterests={myProfile.interests}
+            preferredFaculty={challengeFacultyFilter}
+            preferredCourse={challengeCourseFilter}
+            onCancel={() => setCurrentScreen('screen06')}
+            onEnterChatRoom={() => setCurrentScreen('screen07')}
           />
         );
 
@@ -407,9 +502,21 @@ export default function App() {
             partner={challengePartner}
             myInterests={myProfile.interests}
             discussedTopics={discussedTopics}
-            onMutualSuccess={() => handleMutualConnectUser(challengePartner.id)}
+            onMutualSuccess={() =>
+              handleMutualConnectUser(challengePartner.id, {
+                matchedViaChallenge: true,
+                sharedTopics: discussedTopics,
+                matchedCourse:
+                  challengeCourseFilter || challengePartner.courses[0],
+              })
+            }
             onOpenChat={() => {
-              ensureChatThreadForUser(challengePartner.id);
+              ensureChatThreadForUser(challengePartner.id, {
+                matchedViaChallenge: true,
+                sharedTopics: discussedTopics,
+                matchedCourse:
+                  challengeCourseFilter || challengePartner.courses[0],
+              });
               setMessagesSubTab('chat');
               setActiveChatUserId(challengePartner.id);
               setCurrentScreen('screen09');
@@ -664,6 +771,7 @@ export default function App() {
               currentScreen === 'screen04' ||
               currentScreen === 'screen05' ||
               currentScreen === 'screen06' ||
+              currentScreen === 'screen06_matching' ||
               currentScreen === 'screen07' ||
               currentScreen === 'screen08'
                 ? 'border-[#6C63FF] text-[#6C63FF] font-semibold'
