@@ -2,13 +2,28 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, type Connect} from 'vite';
+import {createProfileApiApp} from './server/profileApi.ts';
 
 export default defineConfig(() => {
+  const apiApp = createProfileApiApp() as unknown as Connect.NextHandleFunction;
+
   return {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'union-hust-api-middleware',
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            if (req.url?.startsWith('/api/')) {
+              apiApp(req, res, next);
+              return;
+            }
+            next();
+          });
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

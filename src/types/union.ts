@@ -5,6 +5,7 @@ export type ScreenId =
   | 'screen04'
   | 'screen05'
   | 'screen06'
+  | 'screen06_matching'
   | 'screen07'
   | 'screen08'
   | 'screen09'
@@ -33,6 +34,7 @@ export interface StudentProfile {
   year: string;
   university: string;
   faculty: string;
+  courses: string[];
   avatar: string;
   bio: string;
   interests: string[];
@@ -73,6 +75,9 @@ export interface ChallengeMessage {
 export interface ChatThread {
   userId: string;
   icebreaker: string;
+  matchedViaChallenge?: boolean;
+  sharedTopics?: string[];
+  matchedCourse?: string;
   messages: {
     id: string;
     sender: 'me' | 'partner';

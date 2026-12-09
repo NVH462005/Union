@@ -29,6 +29,24 @@ export const HUST_SCHOOLS: string[] = [
   'Khoa Ngoại ngữ (SOFL)',
 ];
 
+export const HUST_COHORTS: string[] = [
+  'K70 (Năm 1)',
+  'K69 (Năm 2)',
+  'K68 (Năm 3)',
+  'K67 (Năm 4)',
+  'K66 (Năm 5)',
+];
+
+export const HUST_COURSES: string[] = [
+  'IT4409 - Công nghệ Web',
+  'ITSS2 - Phát triển phần mềm',
+  'IT3170 - Thuật toán ứng dụng',
+  'MI1111 - Giải tích 1',
+  'EE2021 - Mạch điện',
+  'ME2011 - Cơ kỹ thuật',
+  'JP2126 - Tiếng Nhật chuyên ngành',
+];
+
 export const ALL_INTEREST_TAGS: string[] = [
   'Xem phim',
   'Âm nhạc',
@@ -58,12 +76,13 @@ export const INITIAL_ME: StudentProfile = {
   id: 'me',
   name: 'Minh Anh',
   hustEmail: 'anh.nm240105@sis.hust.edu.vn',
-  year: 'Sinh viên năm 2 (K69)',
+  year: 'K69 (Năm 2)',
   university: HUST_UNIVERSITY_NAME,
   faculty: 'Trường Công nghệ Thông tin & Truyền thông (SoICT)',
+  courses: ['IT4409 - Công nghệ Web', 'ITSS2 - Phát triển phần mềm'],
   avatar: ASSETS.minhAnh,
   bio: 'Mình là sinh viên SoICT Bách khoa, thích xem phim, nghe nhạc và muốn tìm thêm bạn HUST cùng tham gia các hoạt động thú vị sau giờ học.',
-  interests: ['Xem phim', 'Âm nhạc', 'Cầu lông', 'Nhiếp ảnh'],
+  interests: ['Xem phim', 'Âm nhạc', 'Cầu lông'],
   purposes: ['Tìm bạn trò chuyện', 'Đi workshop & sự kiện HUST', 'Chơi thể thao cuối tuần'],
   matchReason: 'Hồ sơ sinh viên HUST của bạn',
 };
@@ -73,9 +92,10 @@ export const DISCOVER_PROFILES: StudentProfile[] = [
     id: 'quang-huy',
     name: 'Quang Huy',
     hustEmail: 'huy.lq230812@sis.hust.edu.vn',
-    year: 'Sinh viên năm 3 (K68)',
+    year: 'K68 (Năm 3)',
     university: HUST_UNIVERSITY_NAME,
     faculty: 'Trường Công nghệ Thông tin & Truyền thông (SoICT)',
+    courses: ['IT4409 - Công nghệ Web', 'ITSS2 - Phát triển phần mềm', 'JP2126 - Tiếng Nhật chuyên ngành'],
     avatar: ASSETS.quangHuy,
     bio: 'Thích nghe nhạc indie lúc làm lab ở D9, cuối tuần hay rủ bạn HUST đi xem phim hoặc ôn tiếng Nhật N3 tại thư viện Tạ Quang Bửu.',
     interests: ['Xem phim', 'Âm nhạc', 'Lập trình', 'Học tiếng Nhật', 'Cà phê'],
@@ -87,9 +107,10 @@ export const DISCOVER_PROFILES: StudentProfile[] = [
     id: 'duc-minh',
     name: 'Đức Minh',
     hustEmail: 'minh.nd241022@sis.hust.edu.vn',
-    year: 'Sinh viên năm 2 (K69)',
+    year: 'K69 (Năm 2)',
     university: HUST_UNIVERSITY_NAME,
     faculty: 'Trường Cơ khí (SME)',
+    courses: ['ME2011 - Cơ kỹ thuật', 'MI1111 - Giải tích 1'],
     avatar: ASSETS.ducMinh,
     bio: 'Chiều thứ Sáu nào mình cũng ra sân cầu lông nhà thi đấu Bách khoa. Rất vui được làm quen thêm bạn mới trong trường!',
     interests: ['Cầu lông', 'Bóng đá', 'Du lịch', 'Xem phim', 'Chạy bộ'],
@@ -101,9 +122,10 @@ export const DISCOVER_PROFILES: StudentProfile[] = [
     id: 'thao-linh',
     name: 'Thảo Linh',
     hustEmail: 'linh.pt250318@sis.hust.edu.vn',
-    year: 'Sinh viên năm 1 (K70)',
+    year: 'K70 (Năm 1)',
     university: HUST_UNIVERSITY_NAME,
     faculty: 'Trường Điện - Điện tử (SEEE)',
+    courses: ['EE2021 - Mạch điện', 'MI1111 - Giải tích 1', 'IT4409 - Công nghệ Web'],
     avatar: ASSETS.thaoLinh,
     bio: 'K70 mới vào Bách khoa nên muốn tìm bạn cùng đi CLB nhiếp ảnh, chạy bộ quanh hồ Tiền và nghe nhạc acoustic.',
     interests: ['Nhiếp ảnh', 'Âm nhạc', 'Đọc sách', 'Du lịch', 'Cà phê'],
@@ -230,6 +252,9 @@ export const INITIAL_CHAT_THREADS: ChatThread[] = [
   {
     userId: 'thao-linh',
     icebreaker: 'Bạn có muốn tiếp tục nói về buổi chụp ảnh quanh C1 hôm trước không?',
+    matchedViaChallenge: true,
+    sharedTopics: ['Âm nhạc', 'Nhiếp ảnh'],
+    matchedCourse: 'IT4409 - Công nghệ Web',
     messages: [
       {
         id: 'm1',

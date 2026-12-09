@@ -1,49 +1,145 @@
 import React, { useState } from 'react';
-import { Check, Edit3, GraduationCap, Mail, X } from 'lucide-react';
+import {
+  BookOpen,
+  Check,
+  Edit3,
+  Eye,
+  EyeOff,
+  GraduationCap,
+  Lock,
+  LogIn,
+  Mail,
+  Plus,
+  Save,
+  User,
+  X,
+} from 'lucide-react';
 import {
   ALL_INTEREST_TAGS,
   ASSETS,
   CONNECTION_PURPOSES,
+  HUST_COHORTS,
+  HUST_COURSES,
   HUST_SCHOOLS,
   HUST_UNIVERSITY_NAME,
 } from '../../data/mockData';
 import { StudentProfile } from '../../types/union';
 import {
-  hasMinimumInterests,
   isValidHustEmail,
+  parseCourseList,
   toggleInterestSelection,
 } from '../../utils/unionLogic';
 import { SafeImage } from './SafeImage';
 
 interface WelcomeScreenProps {
-  selectedInterests: string[];
-  selectedFaculty: string;
-  hustEmail: string;
-  onChangeHustEmail: (email: string) => void;
-  onSelectFaculty: (faculty: string) => void;
-  onToggleInterest: (tag: string) => void;
-  onContinue: () => void;
+  initialProfile: StudentProfile;
+  onLoginSuccess: (email: string, password: string) => Promise<string | null>;
+  onSaveProfile: (updated: StudentProfile) => Promise<string | null>;
 }
 
 export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
-  selectedInterests,
-  selectedFaculty,
-  hustEmail,
-  onChangeHustEmail,
-  onSelectFaculty,
-  onToggleInterest,
-  onContinue,
+  initialProfile,
+  onLoginSuccess,
+  onSaveProfile,
 }) => {
-  const hasMinInterests = hasMinimumInterests(selectedInterests, 3);
+  const [hustEmail, setHustEmail] = useState(initialProfile.hustEmail);
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
+  const [fullName, setFullName] = useState(initialProfile.name);
+  const [faculty, setFaculty] = useState(initialProfile.faculty);
+  const [cohort, setCohort] = useState(initialProfile.year);
+  const [coursesInput, setCoursesInput] = useState(
+    initialProfile.courses.join(', ')
+  );
+  const [selectedInterests, setSelectedInterests] = useState<string[]>(
+    initialProfile.interests.slice(0, 3)
+  );
+
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
   const emailValid = isValidHustEmail(hustEmail);
   const showEmailError = hustEmail.trim().length > 0 && !emailValid;
-  const canContinue = hasMinInterests && emailValid;
+  const parsedCourses = parseCourseList(coursesInput);
+
+  const handleLoginClick = async () => {
+    setAuthError(null);
+    setProfileError(null);
+    if (!emailValid) {
+      setAuthError('Vui lòng nhập email sinh viên HUST hợp lệ (@sis.hust.edu.vn).');
+      return;
+    }
+    if (password.trim().length < 4) {
+      setAuthError('Vui lòng nhập mật khẩu (tối thiểu 4 ký tự).');
+      return;
+    }
+    setIsSubmitting(true);
+    const err = await onLoginSuccess(hustEmail.trim(), password);
+    setIsSubmitting(false);
+    if (err) {
+      setAuthError(err);
+    }
+  };
+
+  const handleSaveProfileClick = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setProfileError(null);
+
+    if (!emailValid) {
+      setProfileError('Vui lòng nhập email sinh viên @sis.hust.edu.vn hợp lệ.');
+      return;
+    }
+    if (!fullName.trim()) {
+      setProfileError('Vui lòng nhập Họ tên sinh viên.');
+      return;
+    }
+    if (!cohort.trim()) {
+      setProfileError('Vui lòng chọn hoặc nhập Khóa học.');
+      return;
+    }
+    if (parsedCourses.length === 0) {
+      setProfileError('Vui lòng nhập ít nhất 1 môn học đang học.');
+      return;
+    }
+    if (selectedInterests.length === 0) {
+      setProfileError('Vui lòng chọn ít nhất 1 thẻ sở thích (tối đa 3 thẻ).');
+      return;
+    }
+
+    setIsSubmitting(true);
+    const err = await onSaveProfile({
+      ...initialProfile,
+      name: fullName.trim(),
+      hustEmail: hustEmail.trim(),
+      university: HUST_UNIVERSITY_NAME,
+      faculty,
+      year: cohort.trim(),
+      courses: parsedCourses,
+      interests: selectedInterests.slice(0, 3),
+    });
+    setIsSubmitting(false);
+    if (err) {
+      setProfileError(err);
+    }
+  };
+
+  const toggleSuggestedCourse = (course: string) => {
+    const current = parseCourseList(coursesInput);
+    const exists = current.includes(course);
+    const next = exists
+      ? current.filter((c) => c !== course)
+      : [...current, course];
+    setCoursesInput(next.join(', '));
+  };
 
   return (
     <div className="min-h-dvh bg-[#F8F9FC] text-[#20243A] flex flex-col justify-center">
       <div className="max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-10">
         {/* Web Brand Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-6 lg:mb-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-[#6C63FF] text-white font-display font-extrabold text-lg flex items-center justify-center shadow-xs">
               U
@@ -54,67 +150,59 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
           </div>
           <p className="text-xs sm:text-sm font-medium text-[#6C63FF] flex items-center gap-1.5">
             <GraduationCap className="w-4 h-4 shrink-0" />
-            <span>Nền tảng web dành riêng cho sinh viên Đại học Bách khoa Hà Nội</span>
+            <span>Nền tảng kết nối sinh viên Đại học Bách khoa Hà Nội</span>
           </p>
         </div>
 
-        {/* 2-Column Web Hero + Interest Selection */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
-          {/* Left Hero Story */}
+        {/* Screen Title (Task 3) */}
+        <div className="mb-6">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#20243A]">
+            Đăng nhập / Thiết lập hồ sơ HUST
+          </h1>
+          <p className="mt-1.5 text-sm text-[#747B91]">
+            Xác thực tài khoản sinh viên @sis.hust.edu.vn và cập nhật thông tin học tập để bắt đầu kết nối.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Column: Auth Form + Illustration */}
           <div className="lg:col-span-5 space-y-5">
-            <div>
-              <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold leading-tight text-[#20243A] text-balance">
-                Kết nối từ điểm chung, duy trì tình bạn không áp lực.
-              </h1>
-              <p className="mt-3 text-sm sm:text-base text-[#747B91] leading-relaxed">
-                Không gian web kết nối dành riêng cho cộng đồng sinh viên HUST. Xác thực email Bách khoa và chọn từ 3 sở thích trở lên (không giới hạn số lượng) để tìm bạn cùng tần số.
-              </p>
-            </div>
-
-            <div className="rounded-3xl overflow-hidden bg-white border border-[#E8EAF1] shadow-xs">
-              <SafeImage
-                src={ASSETS.welcomeIllustration}
-                alt="Sinh viên HUST kết nối bạn bè qua sở thích chung"
-                className="w-full h-48 sm:h-56 lg:h-64 object-cover"
-              />
-            </div>
-          </div>
-
-          {/* Right Interactive Card */}
-          <div className="lg:col-span-7 bg-white rounded-3xl border border-[#E8EAF1] p-5 sm:p-7 shadow-xs space-y-5">
-            <div className="space-y-4">
-              {/* HUST Student Email Verification */}
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <label
-                    htmlFor="hust-email-input"
-                    className="text-xs font-semibold text-[#747B91]"
-                  >
-                    Email sinh viên HUST (@sis.hust.edu.vn)
-                  </label>
-                  <span
-                    className={`text-xs font-medium ${
-                      showEmailError
-                        ? 'text-[#D93855]'
-                        : emailValid
-                          ? 'text-[#168A65]'
-                          : 'text-[#747B91]'
-                    }`}
-                  >
-                    {showEmailError
-                      ? 'Email không thuộc HUST'
+            <div className="bg-white rounded-3xl border border-[#E8EAF1] p-5 sm:p-6 shadow-xs space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-base font-bold text-[#20243A]">
+                  1. Đăng nhập tài khoản HUST
+                </h2>
+                <span
+                  className={`text-xs font-medium ${
+                    showEmailError
+                      ? 'text-[#D93855]'
                       : emailValid
-                        ? 'Đã xác thực HUST'
-                        : 'Bắt buộc'}
-                  </span>
-                </div>
+                        ? 'text-[#168A65]'
+                        : 'text-[#747B91]'
+                  }`}
+                >
+                  {showEmailError
+                    ? 'Email không thuộc HUST'
+                    : emailValid
+                      ? 'Email hợp lệ'
+                      : '@sis.hust.edu.vn'}
+                </span>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="hust-email-input"
+                  className="block text-xs font-semibold text-[#747B91] mb-1.5"
+                >
+                  Email sinh viên (@sis.hust.edu.vn)
+                </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-[#747B91] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="hust-email-input"
                     type="email"
                     value={hustEmail}
-                    onChange={(e) => onChangeHustEmail(e.target.value)}
+                    onChange={(e) => setHustEmail(e.target.value)}
                     placeholder="ten.mssv@sis.hust.edu.vn"
                     className={`w-full min-h-[44px] pl-10 pr-3.5 rounded-xl bg-[#F8F9FC] border text-sm font-medium text-[#20243A] focus:outline-none ${
                       showEmailError
@@ -124,96 +212,248 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                   />
                 </div>
                 {showEmailError && (
-                  <p className="mt-1.5 text-xs font-medium text-[#D93855]">
-                    Chỉ chấp nhận email sinh viên HUST (@sis.hust.edu.vn hoặc @hust.edu.vn).
+                  <p className="mt-1 text-xs font-medium text-[#D93855]">
+                    Chỉ chấp nhận email sinh viên HUST (@sis.hust.edu.vn).
                   </p>
                 )}
               </div>
 
-              {/* HUST School Selector */}
               <div>
                 <label
-                  htmlFor="hust-faculty-select"
+                  htmlFor="hust-password-input"
                   className="block text-xs font-semibold text-[#747B91] mb-1.5"
                 >
-                  Trường / Khoa trực thuộc HUST
+                  Mật khẩu
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[#747B91] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="hust-password-input"
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Nhập mật khẩu tài khoản HUST"
+                    className="w-full min-h-[44px] pl-10 pr-11 rounded-xl bg-[#F8F9FC] border border-[#E8EAF1] text-sm font-medium text-[#20243A] focus:outline-none focus:border-[#6C63FF]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[34px] min-h-[34px] flex items-center justify-center rounded-lg text-[#747B91] hover:text-[#20243A]"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {authError && (
+                <p className="text-xs font-medium text-[#D93855] bg-[#FF6B81]/10 px-3 py-2 rounded-xl">
+                  {authError}
+                </p>
+              )}
+
+              <button
+                type="button"
+                onClick={handleLoginClick}
+                disabled={isSubmitting}
+                className="w-full min-h-[46px] px-5 rounded-2xl bg-[#20243A] text-white text-sm font-semibold hover:bg-[#2F3554] transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>Đăng nhập</span>
+              </button>
+            </div>
+
+            <div className="hidden lg:block rounded-3xl overflow-hidden bg-white border border-[#E8EAF1] shadow-xs">
+              <SafeImage
+                src={ASSETS.welcomeIllustration}
+                alt="Sinh viên HUST kết nối bạn bè qua sở thích chung"
+                className="w-full h-48 object-cover"
+              />
+            </div>
+          </div>
+
+          {/* Right Column: Academic Profile Setup Form */}
+          <form
+            onSubmit={handleSaveProfileClick}
+            className="lg:col-span-7 bg-white rounded-3xl border border-[#E8EAF1] p-5 sm:p-7 shadow-xs space-y-4"
+          >
+            <div>
+              <h2 className="font-display text-base font-bold text-[#20243A]">
+                2. Bổ sung thông tin học tập &amp; sở thích
+              </h2>
+              <p className="text-xs text-[#747B91] mt-0.5">
+                Thông tin giúp gợi ý bạn cùng Khoa/Viện, cùng môn học và sở thích tại HUST.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label
+                  htmlFor="setup-fullname"
+                  className="block text-xs font-semibold text-[#747B91] mb-1.5"
+                >
+                  Họ tên
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-[#747B91] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="setup-fullname"
+                    type="text"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Nguyễn Văn A"
+                    className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl bg-[#F8F9FC] border border-[#E8EAF1] text-sm font-medium text-[#20243A] focus:outline-none focus:border-[#6C63FF]"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="setup-cohort"
+                  className="block text-xs font-semibold text-[#747B91] mb-1.5"
+                >
+                  Khóa
                 </label>
                 <select
-                  id="hust-faculty-select"
-                  value={selectedFaculty}
-                  onChange={(e) => onSelectFaculty(e.target.value)}
+                  id="setup-cohort"
+                  value={cohort}
+                  onChange={(e) => setCohort(e.target.value)}
                   className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F8F9FC] border border-[#E8EAF1] text-sm font-medium text-[#20243A] focus:outline-none focus:border-[#6C63FF]"
                 >
-                  {HUST_SCHOOLS.map((school) => (
-                    <option key={school} value={school}>
-                      {school}
+                  {HUST_COHORTS.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
                     </option>
                   ))}
+                  {!HUST_COHORTS.includes(cohort) && cohort && (
+                    <option value={cohort}>{cohort}</option>
+                  )}
                 </select>
               </div>
             </div>
 
-            {/* Multi-Interest Picker (>= 3, unlimited upper bound) */}
             <div>
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="text-sm font-semibold text-[#20243A]">
-                  Sở thích (chọn từ 3 trở lên, không giới hạn)
-                </h2>
-                <span
-                  data-testid="interest-counter"
-                  className={`text-xs font-semibold tabular-nums shrink-0 whitespace-nowrap ${
-                    hasMinInterests ? 'text-[#168A65]' : 'text-[#6C63FF]'
-                  }`}
-                >
-                  Đã chọn {selectedInterests.length} sở thích
-                </span>
-              </div>
+              <label
+                htmlFor="hust-faculty-select"
+                className="block text-xs font-semibold text-[#747B91] mb-1.5"
+              >
+                Khoa / Viện
+              </label>
+              <select
+                id="hust-faculty-select"
+                value={faculty}
+                onChange={(e) => setFaculty(e.target.value)}
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F8F9FC] border border-[#E8EAF1] text-sm font-medium text-[#20243A] focus:outline-none focus:border-[#6C63FF]"
+              >
+                {HUST_SCHOOLS.map((school) => (
+                  <option key={school} value={school}>
+                    {school}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-              <div className="mt-3 flex flex-wrap gap-2">
-                {ALL_INTEREST_TAGS.map((tag) => {
-                  const selected = selectedInterests.includes(tag);
+            <div>
+              <label
+                htmlFor="setup-courses"
+                className="block text-xs font-semibold text-[#747B91] mb-1.5"
+              >
+                Môn học đang học (phân tách bằng dấu phẩy)
+              </label>
+              <div className="relative">
+                <BookOpen className="w-4 h-4 text-[#747B91] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="setup-courses"
+                  type="text"
+                  value={coursesInput}
+                  onChange={(e) => setCoursesInput(e.target.value)}
+                  placeholder="Ví dụ: IT4409 - Công nghệ Web, ITSS2"
+                  className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl bg-[#F8F9FC] border border-[#E8EAF1] text-sm font-medium text-[#20243A] focus:outline-none focus:border-[#6C63FF]"
+                />
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {HUST_COURSES.slice(0, 5).map((course) => {
+                  const active = parsedCourses.includes(course);
                   return (
                     <button
-                      key={tag}
+                      key={course}
                       type="button"
-                      onClick={() => onToggleInterest(tag)}
-                      aria-pressed={selected}
-                      className={`min-h-[42px] px-3.5 py-2 rounded-xl text-sm font-medium transition-colors duration-150 flex items-center gap-1.5 border ${
-                        selected
-                          ? 'bg-[#6C63FF] text-white border-[#6C63FF] shadow-xs'
-                          : 'bg-[#F8F9FC] text-[#20243A] border-[#E8EAF1] hover:border-[#6C63FF]/50 hover:bg-white'
+                      onClick={() => toggleSuggestedCourse(course)}
+                      className={`min-h-[32px] px-2.5 rounded-lg text-xs font-medium border transition-colors ${
+                        active
+                          ? 'bg-[#6C63FF]/10 text-[#6C63FF] border-[#6C63FF]/40'
+                          : 'bg-[#F8F9FC] text-[#747B91] border-[#E8EAF1] hover:text-[#20243A]'
                       }`}
                     >
-                      {selected && <Check className="w-3.5 h-3.5 shrink-0" />}
-                      <span className="whitespace-nowrap">{tag}</span>
+                      {active ? '✓ ' : '+ '}
+                      {course}
                     </button>
                   );
                 })}
               </div>
             </div>
 
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <span className="text-xs font-semibold text-[#747B91]">
+                  Sở thích nổi bật (tối đa 3 thẻ)
+                </span>
+                <span className="text-xs font-semibold text-[#6C63FF] tabular-nums">
+                  {selectedInterests.length}/3 thẻ
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {ALL_INTEREST_TAGS.map((tag) => {
+                  const selected = selectedInterests.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() =>
+                        setSelectedInterests((prev) =>
+                          toggleInterestSelection(prev, tag, 3)
+                        )
+                      }
+                      aria-pressed={selected}
+                      className={`min-h-[38px] px-3 rounded-xl text-xs font-medium border transition-colors flex items-center gap-1 ${
+                        selected
+                          ? 'bg-[#6C63FF] text-white border-[#6C63FF]'
+                          : 'bg-[#F8F9FC] text-[#20243A] border-[#E8EAF1] hover:border-[#6C63FF]/40'
+                      }`}
+                    >
+                      {selected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      <span>{tag}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {profileError && (
+              <p className="text-xs font-medium text-[#D93855] bg-[#FF6B81]/10 px-3 py-2 rounded-xl">
+                {profileError}
+              </p>
+            )}
+
             <div className="pt-3 border-t border-[#E8EAF1] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <span className="text-xs text-[#747B91]">
-                Phạm vi truy cập · Chỉ dành cho sinh viên Đại học Bách khoa Hà Nội
+                Phạm vi truy cập · Chỉ dành cho sinh viên HUST
               </span>
               <button
-                type="button"
-                onClick={onContinue}
-                disabled={!canContinue}
-                className={`min-h-[48px] px-6 rounded-2xl font-semibold text-sm transition-colors duration-150 flex items-center justify-center shrink-0 whitespace-nowrap ${
-                  canContinue
-                    ? 'bg-[#6C63FF] text-white hover:bg-[#5B52EE] shadow-sm'
-                    : 'bg-[#E8EAF1] text-[#747B91] cursor-not-allowed'
-                }`}
+                type="submit"
+                disabled={isSubmitting}
+                className="min-h-[48px] px-6 rounded-2xl bg-[#6C63FF] text-white font-semibold text-sm hover:bg-[#5B52EE] shadow-sm transition-colors flex items-center justify-center gap-2 shrink-0 disabled:opacity-60"
               >
-                {!emailValid
-                  ? 'Cần email sinh viên HUST hợp lệ'
-                  : !hasMinInterests
-                    ? `Chọn thêm ${3 - selectedInterests.length} sở thích nữa`
-                    : 'Khám phá bạn bè HUST'}
+                <Save className="w-4 h-4" />
+                <span>Lưu hồ sơ</span>
               </button>
             </div>
-          </div>
+          </form>
         </div>
       </div>
     </div>
@@ -222,11 +462,13 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
 
 interface MyProfileScreenProps {
   profile: StudentProfile;
-  onUpdateProfile: (updated: StudentProfile) => void;
+  isLoading?: boolean;
+  onUpdateProfile: (updated: StudentProfile) => Promise<string | null>;
 }
 
 export const MyProfileScreen: React.FC<MyProfileScreenProps> = ({
   profile,
+  isLoading = false,
   onUpdateProfile,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
@@ -234,18 +476,27 @@ export const MyProfileScreen: React.FC<MyProfileScreenProps> = ({
   const [draftEmail, setDraftEmail] = useState(profile.hustEmail);
   const [draftYear, setDraftYear] = useState(profile.year);
   const [draftFaculty, setDraftFaculty] = useState(profile.faculty);
+  const [draftCourses, setDraftCourses] = useState<string[]>(profile.courses);
+  const [newCourseInput, setNewCourseInput] = useState('');
   const [draftBio, setDraftBio] = useState(profile.bio);
-  const [draftInterests, setDraftInterests] = useState<string[]>(profile.interests);
+  const [draftInterests, setDraftInterests] = useState<string[]>(
+    profile.interests.slice(0, 3)
+  );
   const [draftPurposes, setDraftPurposes] = useState<string[]>(profile.purposes);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   const openEditor = () => {
     setDraftName(profile.name);
     setDraftEmail(profile.hustEmail);
     setDraftYear(profile.year);
     setDraftFaculty(profile.faculty);
+    setDraftCourses(profile.courses);
+    setNewCourseInput('');
     setDraftBio(profile.bio);
-    setDraftInterests(profile.interests);
+    setDraftInterests(profile.interests.slice(0, 3));
     setDraftPurposes(profile.purposes);
+    setSaveError(null);
     setIsEditing(true);
   };
 
@@ -255,22 +506,48 @@ export const MyProfileScreen: React.FC<MyProfileScreenProps> = ({
     );
   };
 
-  const draftEmailValid = isValidHustEmail(draftEmail);
+  const handleToggleCourse = (course: string) => {
+    setDraftCourses((prev) =>
+      prev.includes(course) ? prev.filter((c) => c !== course) : [...prev, course]
+    );
+  };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleAddCustomCourse = () => {
+    const trimmed = newCourseInput.trim();
+    if (!trimmed) return;
+    if (!draftCourses.includes(trimmed)) {
+      setDraftCourses((prev) => [...prev, trimmed]);
+    }
+    setNewCourseInput('');
+  };
+
+  const draftEmailValid = isValidHustEmail(draftEmail);
+  const displayedInterests = profile.interests.slice(0, 3);
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draftName.trim() || !draftEmailValid || draftInterests.length < 3) return;
-    onUpdateProfile({
+    if (!draftName.trim() || !draftEmailValid || draftInterests.length === 0) {
+      return;
+    }
+    setIsSaving(true);
+    setSaveError(null);
+    const err = await onUpdateProfile({
       ...profile,
       name: draftName.trim(),
       hustEmail: draftEmail.trim(),
       year: draftYear.trim() || profile.year,
       university: HUST_UNIVERSITY_NAME,
       faculty: draftFaculty,
+      courses: draftCourses,
       bio: draftBio.trim() || profile.bio,
-      interests: draftInterests,
+      interests: draftInterests.slice(0, 3),
       purposes: draftPurposes.length > 0 ? draftPurposes : profile.purposes,
     });
+    setIsSaving(false);
+    if (err) {
+      setSaveError(err);
+      return;
+    }
     setIsEditing(false);
   };
 
@@ -279,7 +556,7 @@ export const MyProfileScreen: React.FC<MyProfileScreenProps> = ({
       <div className="flex items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-xl sm:text-2xl font-bold text-[#20243A]">
-            Hồ sơ sinh viên HUST của tôi
+            Hồ sơ sinh viên HUST
           </h1>
           <p className="text-xs sm:text-sm text-[#747B91] mt-0.5">
             Đại học Bách khoa Hà Nội · {profile.hustEmail}
@@ -291,11 +568,17 @@ export const MyProfileScreen: React.FC<MyProfileScreenProps> = ({
           className="min-h-[44px] px-4 rounded-2xl bg-white border border-[#E8EAF1] text-sm font-semibold text-[#6C63FF] hover:border-[#6C63FF] flex items-center gap-2 transition-colors shrink-0 whitespace-nowrap"
         >
           <Edit3 className="w-4 h-4" />
-          <span>Chỉnh sửa hồ sơ</span>
+          <span>Chỉnh sửa</span>
         </button>
       </div>
 
-      {/* 2-Column Web Profile Card */}
+      {isLoading && (
+        <div className="rounded-2xl bg-white border border-[#E8EAF1] px-4 py-2.5 text-xs text-[#747B91]">
+          Đang đồng bộ hồ sơ từ máy chủ...
+        </div>
+      )}
+
+      {/* 2-Column HUST Student Profile Card (Task 4) */}
       <div className="bg-white rounded-3xl border border-[#E8EAF1] shadow-xs overflow-hidden grid grid-cols-1 md:grid-cols-[320px_1fr]">
         <div className="relative h-72 md:h-full min-h-[300px] bg-[#EEF0F7]">
           <SafeImage
@@ -309,22 +592,65 @@ export const MyProfileScreen: React.FC<MyProfileScreenProps> = ({
             <h2 className="font-display text-2xl font-bold leading-tight">
               {profile.name}
             </h2>
-            <p className="mt-1 text-xs text-white/90">{profile.year}</p>
+            <p className="mt-1 text-xs text-white/90">Khóa: {profile.year}</p>
             <p className="text-xs text-white/85 mt-0.5">{profile.university}</p>
           </div>
         </div>
 
         <div className="p-6 space-y-5">
-          <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <h3 className="text-xs font-semibold text-[#747B91]">
+                Khoa / Viện
+              </h3>
+              <p className="mt-1 text-sm font-semibold text-[#20243A]">
+                {profile.faculty}
+              </p>
+            </div>
+            <div>
+              <h3 className="text-xs font-semibold text-[#747B91]">Khóa</h3>
+              <p className="mt-1 text-sm font-semibold text-[#20243A]">
+                {profile.year}
+              </p>
+            </div>
+          </div>
+
+          <div className="border-t border-[#E8EAF1] pt-4">
             <h3 className="text-xs font-semibold text-[#747B91]">
-              Đơn vị đào tạo tại HUST
+              Môn học đang học ({profile.courses.length})
             </h3>
-            <p className="mt-1 text-sm font-semibold text-[#20243A]">
-              {profile.faculty}
-            </p>
-            <p className="mt-1 text-xs text-[#168A65] font-medium">
-              Email xác thực HUST: {profile.hustEmail}
-            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {profile.courses.length > 0 ? (
+                profile.courses.map((course) => (
+                  <span
+                    key={course}
+                    className="px-3 py-1.5 rounded-lg bg-[#23B88A]/10 text-[#168A65] text-xs font-semibold"
+                  >
+                    {course}
+                  </span>
+                ))
+              ) : (
+                <span className="text-xs text-[#747B91]">
+                  Chưa cập nhật môn học
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="border-t border-[#E8EAF1] pt-4">
+            <h3 className="text-xs font-semibold text-[#747B91]">
+              3 thẻ sở thích ({displayedInterests.length}/3)
+            </h3>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {displayedInterests.map((tag) => (
+                <span
+                  key={tag}
+                  className="px-3 py-1.5 rounded-lg bg-[#6C63FF]/10 text-[#6C63FF] text-xs font-semibold"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
           </div>
 
           <div className="border-t border-[#E8EAF1] pt-4">
@@ -334,22 +660,6 @@ export const MyProfileScreen: React.FC<MyProfileScreenProps> = ({
             <p className="mt-1.5 text-sm text-[#20243A] leading-relaxed">
               {profile.bio}
             </p>
-          </div>
-
-          <div className="border-t border-[#E8EAF1] pt-4">
-            <h3 className="text-xs font-semibold text-[#747B91]">
-              Sở thích đã chọn ({profile.interests.length})
-            </h3>
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              {profile.interests.map((tag) => (
-                <span
-                  key={tag}
-                  className="px-3 py-1.5 rounded-lg bg-[#6C63FF]/10 text-[#6C63FF] text-xs font-semibold"
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
           </div>
 
           <div className="border-t border-[#E8EAF1] pt-4">
@@ -371,7 +681,7 @@ export const MyProfileScreen: React.FC<MyProfileScreenProps> = ({
         </div>
       </div>
 
-      {/* Edit Profile Modal / Bottom Sheet */}
+      {/* Edit Profile Modal */}
       {isEditing && (
         <div
           role="dialog"
@@ -402,7 +712,7 @@ export const MyProfileScreen: React.FC<MyProfileScreenProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#747B91] mb-1">
-                    Tên hiển thị
+                    Họ tên
                   </label>
                   <input
                     type="text"
@@ -414,14 +724,22 @@ export const MyProfileScreen: React.FC<MyProfileScreenProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#747B91] mb-1">
-                    Khóa / Năm học
+                    Khóa
                   </label>
-                  <input
-                    type="text"
+                  <select
                     value={draftYear}
                     onChange={(e) => setDraftYear(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#E8EAF1] text-sm focus:outline-none focus:border-[#6C63FF]"
-                  />
+                    className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#E8EAF1] text-sm bg-white focus:outline-none focus:border-[#6C63FF]"
+                  >
+                    {HUST_COHORTS.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                    {!HUST_COHORTS.includes(draftYear) && draftYear && (
+                      <option value={draftYear}>{draftYear}</option>
+                    )}
+                  </select>
                 </div>
               </div>
 
@@ -449,32 +767,66 @@ export const MyProfileScreen: React.FC<MyProfileScreenProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#747B91] mb-1">
-                    Đại học (Cố định theo cộng đồng)
+                    Khoa / Viện trực thuộc HUST
                   </label>
-                  <input
-                    type="text"
-                    value={HUST_UNIVERSITY_NAME}
-                    disabled
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F8F9FC] border border-[#E8EAF1] text-sm text-[#747B91]"
-                  />
+                  <select
+                    value={draftFaculty}
+                    onChange={(e) => setDraftFaculty(e.target.value)}
+                    className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#E8EAF1] text-sm bg-white focus:outline-none focus:border-[#6C63FF]"
+                  >
+                    {HUST_SCHOOLS.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
+              {/* Môn học đang học */}
               <div>
-                <label className="block text-xs font-semibold text-[#747B91] mb-1">
-                  Trường / Khoa trực thuộc HUST
-                </label>
-                <select
-                  value={draftFaculty}
-                  onChange={(e) => setDraftFaculty(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#E8EAF1] text-sm bg-white focus:outline-none focus:border-[#6C63FF]"
-                >
-                  {HUST_SCHOOLS.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
+                <span className="block text-xs font-semibold text-[#747B91] mb-1.5">
+                  Môn học đang học ({draftCourses.length})
+                </span>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {Array.from(new Set([...HUST_COURSES, ...draftCourses])).map(
+                    (course) => {
+                      const active = draftCourses.includes(course);
+                      return (
+                        <button
+                          key={course}
+                          type="button"
+                          onClick={() => handleToggleCourse(course)}
+                          className={`min-h-[36px] px-3 rounded-xl text-xs font-medium border transition-colors ${
+                            active
+                              ? 'bg-[#23B88A]/15 text-[#168A65] border-[#23B88A]/50 font-semibold'
+                              : 'bg-[#F8F9FC] text-[#747B91] border-[#E8EAF1]'
+                          }`}
+                        >
+                          {active ? '✓ ' : '+ '}
+                          {course}
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={newCourseInput}
+                    onChange={(e) => setNewCourseInput(e.target.value)}
+                    placeholder="Thêm môn học khác (ví dụ: IT3080)..."
+                    className="flex-1 min-h-[40px] px-3 rounded-xl border border-[#E8EAF1] text-xs focus:outline-none focus:border-[#6C63FF]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomCourse}
+                    className="min-h-[40px] px-3 rounded-xl bg-[#F8F9FC] border border-[#E8EAF1] text-xs font-semibold text-[#20243A] hover:border-[#6C63FF] flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Thêm</span>
+                  </button>
+                </div>
               </div>
 
               <div>
@@ -482,17 +834,17 @@ export const MyProfileScreen: React.FC<MyProfileScreenProps> = ({
                   Giới thiệu ngắn
                 </label>
                 <textarea
-                  rows={3}
+                  rows={2}
                   value={draftBio}
                   onChange={(e) => setDraftBio(e.target.value)}
-                  className="w-full p-3.5 rounded-xl border border-[#E8EAF1] text-sm focus:outline-none focus:border-[#6C63FF]"
+                  className="w-full p-3 rounded-xl border border-[#E8EAF1] text-sm focus:outline-none focus:border-[#6C63FF]"
                 />
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-semibold text-[#747B91]">
-                    Sở thích (chọn từ 3 sở thích trở lên, không giới hạn · đã chọn {draftInterests.length})
+                    3 thẻ sở thích (tối đa 3 · đã chọn {draftInterests.length}/3)
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -504,7 +856,7 @@ export const MyProfileScreen: React.FC<MyProfileScreenProps> = ({
                         type="button"
                         onClick={() =>
                           setDraftInterests((prev) =>
-                            toggleInterestSelection(prev, tag)
+                            toggleInterestSelection(prev, tag, 3)
                           )
                         }
                         className={`min-h-[40px] px-3 rounded-xl text-xs font-medium border transition-colors ${
@@ -544,19 +896,32 @@ export const MyProfileScreen: React.FC<MyProfileScreenProps> = ({
                   })}
                 </div>
               </div>
+
+              {saveError && (
+                <p className="text-xs font-medium text-[#D93855] bg-[#FF6B81]/10 px-3 py-2 rounded-xl">
+                  {saveError}
+                </p>
+              )}
             </div>
 
             <div className="p-4 border-t border-[#E8EAF1] bg-white">
               <button
                 type="submit"
-                disabled={draftInterests.length < 3 || !draftEmailValid}
+                disabled={
+                  isSaving ||
+                  !draftName.trim() ||
+                  draftInterests.length === 0 ||
+                  !draftEmailValid
+                }
                 className="w-full min-h-[48px] rounded-2xl bg-[#6C63FF] text-white font-semibold text-sm hover:bg-[#5B52EE] disabled:bg-[#E8EAF1] disabled:text-[#747B91]"
               >
-                {!draftEmailValid
-                  ? 'Cần email sinh viên HUST hợp lệ'
-                  : draftInterests.length < 3
-                    ? 'Cần chọn ít nhất 3 sở thích'
-                    : 'Lưu thay đổi'}
+                {isSaving
+                  ? 'Đang lưu...'
+                  : !draftEmailValid
+                    ? 'Cần email sinh viên HUST hợp lệ'
+                    : draftInterests.length === 0
+                      ? 'Chọn ít nhất 1 sở thích (tối đa 3)'
+                      : 'Lưu thay đổi'}
               </button>
             </div>
           </form>

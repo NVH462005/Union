@@ -136,3 +136,61 @@ export function filterFeedPosts(
     );
   });
 }
+
+/**
+ * Parses comma- or newline-separated HUST course names into a clean unique array.
+ */
+export function parseCourseList(rawInput: string): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const part of rawInput.split(/[,\n]+/)) {
+    const trimmed = part.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      result.push(trimmed);
+    }
+  }
+  return result;
+}
+
+/**
+ * Selects the best matching HUST partner for the 3-minute challenge
+ * based on selected interest tags, preferred faculty, and preferred course.
+ */
+export function findBestChallengePartner(
+  profiles: StudentProfile[],
+  selectedTags: string[],
+  preferredFaculty: string,
+  preferredCourse: string
+): StudentProfile | null {
+  if (profiles.length === 0) return null;
+
+  let bestProfile = profiles[0];
+  let bestScore = -1;
+
+  const normalizedCourse = preferredCourse.trim().toLowerCase();
+
+  for (const profile of profiles) {
+    let score = getSharedInterests(selectedTags, profile.interests).length * 3;
+    if (
+      preferredFaculty &&
+      preferredFaculty !== 'Tất cả HUST' &&
+      profile.faculty === preferredFaculty
+    ) {
+      score += 4;
+    }
+    if (
+      normalizedCourse &&
+      normalizedCourse !== 'tất cả môn học' &&
+      profile.courses.some((c) => c.toLowerCase().includes(normalizedCourse))
+    ) {
+      score += 5;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestProfile = profile;
+    }
+  }
+
+  return bestProfile;
+}
