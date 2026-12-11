@@ -36,30 +36,63 @@ export async function updateProfileApi(
   }
 }
 
+
 export async function loginHustApi(
-  email: string,
-  password: string
-): Promise<{ ok: boolean; profile?: StudentProfile; error?: string }> {
-  try {
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
-    const data = (await res.json()) as {
-      authenticated?: boolean;
-      profile?: StudentProfile;
-      error?: string;
-    };
-    if (!res.ok || !data.authenticated) {
-      return {
-        ok: false,
-        error: data.error || 'Đăng nhập thất bại. Vui lòng kiểm tra lại.',
-      };
+    email: string,
+    password: string
+): Promise<{
+    ok: boolean;
+    profile?: StudentProfile;
+    error?: string;
+}> {
+    try {
+        sessionStorage.removeItem('union_token');
+
+        const res = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                email,
+                password
+            })
+        });
+
+        const data = (await res.json()) as {
+            authenticated?: boolean;
+            token?: string;
+            profile?: StudentProfile;
+            error?: string;
+        };
+
+        if (
+            !res.ok ||
+            !data.authenticated ||
+            !data.token ||
+            !data.profile
+        ) {
+            return {
+                ok: false,
+                error: data.error || 'Đăng nhập thất bại.'
+            };
+        }
+
+        sessionStorage.setItem(
+            'union_token',
+            data.token
+        );
+
+        return {
+            ok: true,
+            profile: data.profile
+        };
+
+    } catch {
+        return {
+            ok: false,
+            error: 'Không thể kết nối đến máy chủ.'
+        };
     }
-    return { ok: true, profile: data.profile };
-  } catch {
-    // Fallback to client-side verification when served statically without Express
-    return { ok: true };
-  }
 }
+  
