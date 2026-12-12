@@ -2,8 +2,14 @@ import express, { Request, Response } from 'express';
 import { INITIAL_ME, HUST_UNIVERSITY_NAME } from '../src/data/mockData';
 import { StudentProfile } from '../src/types/union';
 import { isValidHustEmail } from '../src/utils/unionLogic';
+import { openDatabase } from './database/db.mjs';
+import { verifyPassword } from './auth/password.mjs';
+import { createToken } from './auth/token.mjs';
 
-export function createProfileApiApp(initialProfile: StudentProfile = INITIAL_ME) {
+export function createProfileApiApp(
+    initialProfile: StudentProfile = INITIAL_ME,
+    databasePath?: string
+) {
   const app = express();
   app.use(express.json());
 
@@ -86,36 +92,97 @@ export function createProfileApiApp(initialProfile: StudentProfile = INITIAL_ME)
     res.json({ profile: currentProfile });
   });
 
-  // POST /api/auth/login - Xác thực đăng nhập sinh viên HUST
-  app.post('/api/auth/login', (req: Request, res: Response) => {
-    const { email, password } = (req.body ?? {}) as {
-      email?: string;
-      password?: string;
-    };
+  
+// POST /api/auth/login
+app.post('/api/auth/login', (req: Request, res: Response) => {
+    const { email, password } = req.body ?? {};
 
-    if (!email || !isValidHustEmail(email)) {
-      res.status(400).json({
-        error: 'Vui lòng nhập email sinh viên HUST hợp lệ (@sis.hust.edu.vn).',
-      });
-      return;
-    }
-    if (!password || password.trim().length < 4) {
-      res.status(400).json({
-        error: 'Mật khẩu cần có ít nhất 4 ký tự.',
-      });
-      return;
+    // 1. Kiem tra email HUST
+    if (
+        typeof email !== 'string' ||
+        !/^[a-zA-Z0-9._%+-]+@sis\.hust\.edu\.vn$/i.test(email.trim())
+    ) {
+        return res.status(400).json({
+            authenticated: false,
+            error: 'Email sinh viên HUST không hợp lệ.'
+        });
     }
 
-    currentProfile = {
-      ...currentProfile,
-      hustEmail: email.trim(),
-    };
+    // 2. Kiem tra mat khau
+    if (
+        typeof password !== 'string' ||
+        password.length < 4 ||
+        password.length > 128
+    ) {
+        return res.status(400).json({
+            authenticated: false,
+            error: 'Mật khẩu không hợp lệ.'
+        });
+    }
 
-    res.json({
-      authenticated: true,
-      profile: currentProfile,
-    });
-  });
+    try {
+        const db = openDatabase(databasePath);
+
+        try {
+            // 3. Tim tai khoan trong Database
+            const user = db.prepare(`
+                SELECT *
+                FROM users
+                WHERE email = ?
+            `).get(email.trim());
+
+            // 4. Xac thuc mat khau
+            if (
+                !user ||
+                !verifyPassword(
+                    password,
+                    String(user.password_hash)
+                )
+            ) {
+                return res.status(401).json({
+                    authenticated: false,
+                    error: 'Email hoặc mật khẩu không chính xác.'
+                });
+            }
+
+            // 5. Tao token dang nhap
+            const token = createToken(db, user.id);
+
+            // 6. Chuyen du lieu sang cau truc frontend
+            const profile = {
+                id: String(user.id),
+                name: String(user.full_name),
+                hustEmail: String(user.email),
+                year: String(user.academic_year ?? ''),
+                university: HUST_UNIVERSITY_NAME,
+                faculty: String(user.faculty ?? ''),
+                courses: JSON.parse(String(user.courses)),
+                interests: JSON.parse(String(user.interest_tags)),
+                avatar: String(user.avatar || INITIAL_ME.avatar),
+                bio: String(user.bio ?? ''),
+                purposes: JSON.parse(String(user.purposes ?? '[]')),
+                matchReason: 'Hồ sơ sinh viên HUST'
+            };
+
+            // 7. Tra ket qua cho frontend
+            return res.status(200).json({
+                authenticated: true,
+                token: token,
+                profile: profile
+            });
+
+        } finally {
+            db.close();
+        }
+
+    } catch (error) {
+        return res.status(500).json({
+            authenticated: false,
+            error: 'Lỗi máy chủ khi đăng nhập.'
+        });
+    }
+});
+
 
   return app;
 }

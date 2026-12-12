@@ -3,11 +3,17 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createProfileApiApp } from './profileApi';
 import { StudentProfile } from '../src/types/union';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openDatabase } from './database/db.mjs';
+import { hashPassword } from './auth/password.mjs';
 
 async function withServer(
-  fn: (baseUrl: string) => Promise<void>
+  fn: (baseUrl: string) => Promise<void>,
+  databasePath?: string
 ): Promise<void> {
-  const app = createProfileApiApp();
+  const app = createProfileApiApp(undefined, databasePath);
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -75,25 +81,102 @@ test('PUT /api/profile updates academic info and interests and validates HUST em
   });
 });
 
-test('POST /api/auth/login validates HUST email and password', async () => {
-  await withServer(async (baseUrl) => {
-    const failRes = await fetch(`${baseUrl}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'user@gmail.com', password: 'secret' }),
-    });
-    assert.equal(failRes.status, 400);
 
-    const okRes = await fetch(`${baseUrl}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: 'hoang.nv235001@sis.hust.edu.vn',
-        password: 'password123',
-      }),
+test('POST /api/auth/login validates credentials and returns token', async () => {
+  const tempDir = mkdtempSync(
+    join(tmpdir(), 'union-auth-test-')
+  );
+
+  const databasePath = join(tempDir, 'test.db');
+
+  try {
+    // Tao tai khoan trong Database kiem thu
+    const db = openDatabase(databasePath);
+
+    try {
+      db.prepare(`
+        INSERT INTO users
+        (email, password_hash, full_name)
+        VALUES (?, ?, ?)
+      `).run(
+        'test@sis.hust.edu.vn',
+        hashPassword('TestPassword123'),
+        'Test Student'
+      );
+    } finally {
+      db.close();
+    }
+
+    await withServer(async (baseUrl) => {
+      const login = (email: string, password: string) =>
+        fetch(`${baseUrl}/api/auth/login`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ email, password })
+        });
+
+      // Test 1: Email khong hop le
+      const invalidEmail = await login(
+        'test@gmail.com',
+        'TestPassword123'
+      );
+      assert.equal(invalidEmail.status, 400);
+
+      // Test 2: Tai khoan khong ton tai
+      const unknownUser = await login(
+        'unknown@sis.hust.edu.vn',
+        'TestPassword123'
+      );
+      assert.equal(unknownUser.status, 401);
+
+      // Test 3: Sai mat khau
+      const wrongPassword = await login(
+        'test@sis.hust.edu.vn',
+        'WrongPassword'
+      );
+      assert.equal(wrongPassword.status, 401);
+
+      // Test 4: Mat khau rong
+      const emptyPassword = await login(
+        'test@sis.hust.edu.vn',
+        ''
+      );
+      assert.equal(emptyPassword.status, 400);
+
+      // Test 5: Dang nhap thanh cong
+      const success = await login(
+        'test@sis.hust.edu.vn',
+        'TestPassword123'
+      );
+      assert.equal(success.status, 200);
+
+      const data = await success.json();
+
+      assert.equal(data.authenticated, true);
+      assert.equal(data.profile.name, 'Test Student');
+      assert.equal(
+        data.profile.hustEmail,
+        'test@sis.hust.edu.vn'
+      );
+
+      // Test 6: Kiem tra token
+      assert.equal(typeof data.token, 'string');
+      assert.match(data.token, /^[a-f0-9]{64}$/);
+
+      // Test 7: Khong tra ve mat khau da bam
+      assert.equal(
+        'password_hash' in data.profile,
+        false
+      );
+
+    }, databasePath);
+
+  } finally {
+    rmSync(tempDir, {
+      recursive: true,
+      force: true
     });
-    assert.equal(okRes.status, 200);
-    const body = (await okRes.json()) as { authenticated: boolean };
-    assert.equal(body.authenticated, true);
-  });
+  }
 });
